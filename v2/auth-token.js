@@ -4,7 +4,7 @@
 // 本仓库的后端使用 dashboard 登录 cookie;旧版 v2 页还保留 X-Admin-Token 兼容。
 // 这里同时包 window.fetch 和 XMLHttpRequest:
 //   · 有 localStorage['ombre-admin-token'] 时继续兼容旧 token 注入;
-//   · fetch 拿到 401 时改为提示 dashboard 密码并走 /auth/login。
+//   · fetch 拿到 401 时按后端 setup_needed 决定走 /auth/setup 或 /auth/login。
 // ⚠ 必须两者都包: 主站点走 fetch, 但工作台(console)等页面用 XMLHttpRequest —— 只包 fetch
 //   会让 XHR 请求漏带 token → 401 (历史 bug)。
 // 必须在任何业务请求之前执行 —— 所以用普通 <script> 放在 <head> 最前。
@@ -66,22 +66,26 @@
     return _fetch(input, init).then(function (res) {
       if (res && res.status === 401 && need && !window.__obAuthPrompting) {
         window.__obAuthPrompting = true;
-        try {
-          var entered = window.prompt('请输入 dashboard 密码:', '');
-          if (entered && entered.trim()) {
-            _fetch('/auth/login', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ password: entered })
-            }).then(function (loginRes) {
-              if (loginRes.ok) location.reload();
-              else window.alert('登录失败');
-            }).catch(function () {
-              window.alert('登录失败');
-            });
-          }
-        } catch (e) {}
-        window.__obAuthPrompting = false;
+        res.clone().json().catch(function () { return {}; }).then(function (body) {
+          var setupNeeded = !!(body && body.setup_needed);
+          var entered = window.prompt(
+            setupNeeded ? '首次使用，请设置 dashboard 密码（至少 6 位）:' : '请输入 dashboard 密码:',
+            ''
+          );
+          if (!entered || !entered.trim()) return;
+          _fetch(setupNeeded ? '/auth/setup' : '/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: entered })
+          }).then(function (authRes) {
+            if (authRes.ok) location.reload();
+            else window.alert(setupNeeded ? '设置失败：密码至少 6 位' : '登录失败');
+          }).catch(function () {
+            window.alert(setupNeeded ? '设置失败' : '登录失败');
+          });
+        }).finally(function () {
+          window.__obAuthPrompting = false;
+        });
       }
       return res;
     });
