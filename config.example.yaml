@@ -1,0 +1,217 @@
+# ============================================================
+# Ombre Brain Configuration / 配置文件
+# Copy this file to config.yaml and modify as needed
+# 复制此文件为 config.yaml 后按需修改
+# ============================================================
+
+# --- Transport / 传输方式 ---
+# stdio: local use (Claude Desktop, direct pipe)
+# streamable-http: remote use (HTTP, tunnel/CDN/proxy friendly)
+# stdio: 本地使用（Claude Desktop，直接管道通信）
+# streamable-http: 远程使用（标准 HTTP，对隧道/CDN/代理友好）
+transport: "stdio"
+
+# --- Log level / 日志级别 ---
+log_level: "INFO"
+
+# --- Bucket storage path / 记忆桶存储路径 ---
+# Point this to your Obsidian vault subdirectory, or any local folder
+# 指向你的 Obsidian 仓库子目录，或任意本地文件夹
+# Leave as-is to use the built-in ./buckets/ directory
+# 保持默认则使用内置的 ./buckets/ 目录
+# buckets_dir: "/path/to/your/Obsidian Vault/Ombre Brain"
+
+# --- Runtime state path / 运行状态路径 ---
+# Stores runtime SQLite state outside bucket sync.
+# 保存运行时 SQLite 状态，建议放在 buckets 同步目录外。
+# state_dir: "/path/to/ombre-brain/state"
+
+# --- Identity / 名字口径 ---
+# These names are used in prompts and dashboard wording. Change this block first
+# when adapting the fork for another person/persona.
+# 这些名字会进入提示词和仪表盘文案。改给别人用时优先改这一块。
+identity:
+  ai_name: "Haven"              # Assistant-facing name in prompts
+  user_name: "Rain"             # Dashboard-facing user name
+  user_display_name: "小雨"      # How prompts refer to the human partner
+  user_aliases:
+    - "宝宝"
+    - "老婆"
+    - "亲爱的"
+    - "她"
+
+# --- Merge threshold / 桶合并阈值 ---
+# When storing a new memory, if similarity with an existing bucket exceeds
+# this value (0-100), merge instead of creating a new one
+# 存新记忆时，如果与已有桶的相似度超过此值（0-100），则合并而非新建
+merge_threshold: 75
+
+# --- Tagging / merge API / 打标与合并 API 配置 ---
+# Uses an OpenAI-compatible model for metadata tagging and optional content merge.
+# 这里用于元数据打标和可选内容合并。
+tagging:
+  # Supports any OpenAI-compatible API: DeepSeek / Ollama / LM Studio / vLLM / Gemini etc.
+  # 支持所有 OpenAI 兼容 API：DeepSeek / Ollama / LM Studio / vLLM / Gemini 等
+  model: "deepseek-chat"
+  base_url: "https://api.deepseek.com/v1"
+  # Optional thinking mode override for DeepSeek v4 models:
+  #   disabled = non-thinking / enabled = thinking / empty = provider default
+  # DeepSeek v4 可选思考模式覆盖：
+  #   disabled = 非思考 / enabled = 思考 / 留空 = 走模型默认行为
+  thinking_mode: ""
+  # Common base_url examples / 常见 base_url 示例：
+  #   DeepSeek:    https://api.deepseek.com/v1
+  #   SiliconFlow: https://api.siliconflow.cn/v1
+  #   Ollama:      http://localhost:11434/v1
+  #   LM Studio:   http://localhost:1234/v1
+  #   vLLM:        http://localhost:8000/v1
+  #   Gemini:      https://generativelanguage.googleapis.com/v1beta/openai
+  # api_key: ""    # ⚠️ Use env var OMBRE_API_KEY instead / 请使用环境变量 OMBRE_API_KEY
+  # Env overrides / 环境变量覆盖:
+  #   OMBRE_API_KEY
+  #   OMBRE_BASE_URL
+  #   OMBRE_TAGGING_BASE_URL
+  #   OMBRE_TAGGING_MODEL
+  #   OMBRE_MODEL
+  max_tokens: 1024
+  temperature: 0.1
+
+# --- Anchor / 长期锚点 ---
+# anchor is a small curated set of long-term important memories.
+# It works beside breath surfacing and keyword search.
+# anchor 是少量长期重要记忆的标记，和 breath 浮现、关键词检索各自分工。
+anchor:
+  max_count: 12
+  min_age_hours: 24
+
+# --- Decay parameters / 记忆衰减参数 ---
+# Simulates Ebbinghaus forgetting curve, auto-archives inactive memories
+# 模拟艾宾浩斯遗忘曲线，自动归档不活跃的记忆
+decay:
+  lambda: 0.05                    # Decay rate / 衰减速率（越大遗忘越快）
+  threshold: 0.3                  # Archive threshold / 归档阈值
+  check_interval_hours: 24        # Check interval (hours) / 衰减检查间隔（小时）
+  emotion_weights:
+    base: 1.0                     # Base weight / 基础权重
+    arousal_boost: 0.8            # Arousal boost coefficient / 唤醒度加成系数
+
+# --- Gateway / 网关代理配置 ---
+# Exposes OpenAI/Anthropic-compatible endpoints and forwards requests upstream.
+# Memory recall is served separately by /api/recall; the gateway does not inject memory.
+# 暴露 OpenAI/Anthropic 兼容网关并转发上游模型。
+# 记忆召回由 /api/recall 单独提供；gateway 不做自动记忆注入。
+gateway:
+  host: "0.0.0.0"
+  port: 8010
+  default_session_id: "main"      # used only by compatible routes when the header is omitted
+  upstream_base_url: "https://api.openai.com/v1"
+  upstream_default_model: "gpt-4.1-mini"
+  upstream_models:
+    - "gpt-4.1-mini"
+    - "gpt-4.1"
+  # Optional prompt cache hints / 可选提示缓存参数
+  # openai: send prompt_cache_key using X-Ombre-Session-Id; leave empty for other providers.
+  # openai: 使用 X-Ombre-Session-Id 发送 prompt_cache_key；其他供应商保持空值。
+  prompt_cache: "openai"
+  # prompt_cache_retention: "24h"  # Optional for supported OpenAI models / 支持模型可选
+  # Optional multi-upstream mode / 可选多上游模式
+  # When upstreams is set, the gateway aggregates all listed models and routes
+  # each request by model name to the matching upstream.
+  # Dict model entries can expose a gateway alias while sending the real model
+  # name to upstream.
+  # 配置 upstreams 后，网关会聚合所有模型，并按模型名路由到对应上游。
+  # models 可用字典写别名：id 是客户端看到的名字，upstream_model 是发给上游的真实名字。
+  # upstreams:
+  #   - name: "deepseek"
+  #     base_url: "https://api.deepseek.com/v1"
+  #     api_key_env: "OMBRE_GATEWAY_DEEPSEEK_API_KEY"
+  #     # Optional fallback keys. Retryable errors switch to the next key.
+  #     # 可选备用 key。遇到可重试错误时自动换下一个 key。
+  #     # api_key_envs:
+  #     #   - "OMBRE_GATEWAY_DEEPSEEK_API_KEY_1"
+  #     #   - "OMBRE_GATEWAY_DEEPSEEK_API_KEY_2"
+  #     default_model: "deepseek-chat"
+  #     prompt_cache: ""  # DeepSeek uses automatic prefix cache / DeepSeek 使用自动前缀缓存
+  #     models:
+  #       - "deepseek-chat"
+  #       - "deepseek-reasoner"
+  #       - id: "deepseek-a/deepseek-v4"
+  #         upstream_model: "deepseek-v4"
+  #   - name: "siliconflow"
+  #     base_url: "https://api.siliconflow.cn/v1"
+  #     api_key_env: "OMBRE_GATEWAY_SILICONFLOW_API_KEY"
+  #     models:
+  #       - "Qwen/Qwen3-32B"
+  #       - "THUDM/GLM-4-32B"
+  upstream_key_cooldown_seconds: 300
+  # Env vars:
+  #   OMBRE_GATEWAY_TOKEN
+  #   OMBRE_GATEWAY_UPSTREAM_API_KEY
+  #   OMBRE_GATEWAY_UPSTREAM_BASE_URL
+  #   OMBRE_GATEWAY_UPSTREAM_MODEL
+  #   OMBRE_GATEWAY_UPSTREAM_MODELS   # comma-separated model list for /v1/models
+  #   OMBRE_GATEWAY_DEEPSEEK_API_KEY  # example for gateway.upstreams[*].api_key_env
+  #   OMBRE_GATEWAY_DEEPSEEK_API_KEY_1
+  #   OMBRE_GATEWAY_DEEPSEEK_API_KEY_2
+  #   OMBRE_GATEWAY_SILICONFLOW_API_KEY
+
+# --- Reflection worker / 关系天气与记忆关系 ---
+# Defaults to tagging model config. Set these only when reflection should use a separate model/key.
+reflection:
+  enabled: true
+  auto_enabled: false
+  enrich_on_write: true
+  memory_affect_anchor_enabled: true      # ordinary memory enrich may append affect_anchor; turn off for quieter buckets
+  relationship_weather_affect_anchor_enabled: true  # daily/weekly relationship weather keeps affect_anchor by default
+  enrich_backfill_enabled: false     # hourly scheduler backfills missing tags/confidence/edges
+  enrich_backfill_limit: 5           # max buckets to backfill per scheduler tick
+  base_url: ""                    # empty = tagging.base_url
+  model: ""                       # empty = tagging.model
+  thinking_mode: ""               # empty = provider default
+  # api_key: ""                   # empty = tagging.api_key; OMBRE_REFLECTION_API_KEY overrides
+  temperature: 0.1
+  max_tokens: 700
+  timezone: "Asia/Shanghai"
+  daily_hour: 4                   # generate daily impression after this local hour
+  weekly_enabled: false            # weekly impressions are off by default; daily impressions remain
+  weekly_day: 0                   # 0=Monday, 6=Sunday; auto run writes the previous week
+  weekly_hour: 4
+  check_interval_minutes: 60
+  candidate_limit: 18
+  candidate_recent_limit: 8
+  candidate_semantic_limit: 6
+  edge_min_confidence: 0.55
+  diary_mcp_url: ""               # optional Haven-diary MCP URL, e.g. http://127.0.0.1:8000/mcp
+  diary_mcp_token_env: ""         # optional bearer token env var name, e.g. MCP_BEARER_TOKEN
+  diary_memory_extract_enabled: true
+  diary_memory_extract_max_per_day: 1
+  diary_memory_extract_min_confidence: 0.68
+  # Env vars:
+  #   OMBRE_REFLECTION_API_KEY
+  #   OMBRE_REFLECTION_BASE_URL
+  #   OMBRE_REFLECTION_MODEL
+  #   OMBRE_DIARY_MCP_URL
+  #   OMBRE_DIARY_MCP_TOKEN_ENV
+
+# --- Scoring weights / 检索权重参数 ---
+# total = topic(×4) + emotion(×2) + time(×1.5) + importance(×1)
+scoring_weights:
+  topic_relevance: 4.0
+  emotion_resonance: 2.0
+  time_proximity: 1.5
+  importance: 1.0
+
+# --- Fuzzy matching / 模糊匹配参数 ---
+matching:
+  fuzzy_threshold: 50             # Minimum match score (0-100) / 最低匹配分数
+  max_results: 5                  # Max results per search / 单次搜索最多返回条数
+
+# --- Obsidian wikilinks / Obsidian 双链自动注入 ---
+wikilink:
+  enabled: true
+  use_tags: false
+  use_domain: true
+  use_auto_keywords: true
+  auto_top_k: 4
+  min_keyword_len: 3
+  exclude_keywords: []
