@@ -39,10 +39,10 @@ def load_config(config_path: str = None) -> dict:
         "state_dir": "",
         "merge_threshold": 75,
         "identity": {
-            "ai_name": "Haven",
-            "user_name": "Rain",
-            "user_display_name": "小雨",
-            "user_aliases": ["宝宝", "老婆", "亲爱的", "她"],
+            "ai_name": "Claude",
+            "user_name": "Stella",
+            "user_display_name": "Stella",
+            "user_aliases": ["Stella"],
         },
         "tagging": {
             "model": "deepseek-chat",

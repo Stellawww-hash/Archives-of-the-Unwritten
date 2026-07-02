@@ -31,14 +31,11 @@ log_level: "INFO"
 # when adapting the fork for another person/persona.
 # 这些名字会进入提示词和仪表盘文案。改给别人用时优先改这一块。
 identity:
-  ai_name: "Haven"              # Assistant-facing name in prompts
-  user_name: "Rain"             # Dashboard-facing user name
-  user_display_name: "小雨"      # How prompts refer to the human partner
+  ai_name: "Claude"             # Assistant-facing name in prompts
+  user_name: "Stella"           # Dashboard-facing user name
+  user_display_name: "Stella"   # How prompts refer to the human partner
   user_aliases:
-    - "宝宝"
-    - "老婆"
-    - "亲爱的"
-    - "她"
+    - "Stella"
 
 # --- Merge threshold / 桶合并阈值 ---
 # When storing a new memory, if similarity with an existing bucket exceeds
@@ -181,7 +178,7 @@ reflection:
   candidate_recent_limit: 8
   candidate_semantic_limit: 6
   edge_min_confidence: 0.55
-  diary_mcp_url: ""               # optional Haven-diary MCP URL, e.g. http://127.0.0.1:8000/mcp
+  diary_mcp_url: ""               # optional diary MCP URL, e.g. http://127.0.0.1:8000/mcp
   diary_mcp_token_env: ""         # optional bearer token env var name, e.g. MCP_BEARER_TOKEN
   diary_memory_extract_enabled: true
   diary_memory_extract_max_per_day: 1

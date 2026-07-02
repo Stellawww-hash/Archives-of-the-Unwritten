@@ -38,8 +38,8 @@ class FakeBucketManager:
 def test_exact_duplicate_plan_keeps_important_bucket_and_deletes_dynamic_copy():
     cleanup = _load_cleanup_module()
     buckets = [
-        _bucket("keep", "小雨要把重复导入清理掉。", importance=9),
-        _bucket("dupe", "小雨要把重复导入清理掉。", importance=5),
+        _bucket("keep", "Stella要把重复导入清理掉。", importance=9),
+        _bucket("dupe", "Stella要把重复导入清理掉。", importance=5),
     ]
 
     plans = cleanup.exact_duplicate_plans(buckets, min_chars=5)
@@ -67,13 +67,13 @@ def test_exact_duplicate_plan_does_not_delete_pinned_or_permanent_bucket():
 def test_exact_duplicate_plan_ignores_affect_anchor():
     cleanup = _load_cleanup_module()
     buckets = [
-        _bucket("keep", "小雨决定重复清理只看正文主体。", importance=8),
+        _bucket("keep", "Stella决定重复清理只看正文主体。", importance=8),
         _bucket(
             "dupe",
             (
-                "小雨决定重复清理只看正文主体。\n\n"
+                "Stella决定重复清理只看正文主体。\n\n"
                 "### affect_anchor\n\n"
-                "> 小雨把旧信放到桌上。\n"
+                "> Stella把旧信放到桌上。\n"
                 "> Dbmaj9 -> Ab/C -> Bbm9\n\n"
                 "含义：这只是温度。"
             ),
@@ -91,9 +91,9 @@ def test_exact_duplicate_plan_ignores_affect_anchor():
 def test_near_duplicate_pairs_are_reported_for_manual_review_only():
     cleanup = _load_cleanup_module()
     buckets = [
-        _bucket("a", "小雨决定周末去杭州参加朋友婚礼，需要提前买高铁票并准备蓝色连衣裙。"),
-        _bucket("b", "周末小雨要去杭州参加朋友的婚礼，她需要提前订高铁票，也想带上蓝色连衣裙。"),
-        _bucket("c", "小雨下个月要去上海参加同事婚礼，需要订酒店和准备红包。"),
+        _bucket("a", "Stella决定周末去杭州参加朋友婚礼，需要提前买高铁票并准备蓝色连衣裙。"),
+        _bucket("b", "周末Stella要去杭州参加朋友的婚礼，她需要提前订高铁票，也想带上蓝色连衣裙。"),
+        _bucket("c", "Stella下个月要去上海参加同事婚礼，需要订酒店和准备红包。"),
     ]
 
     pairs = cleanup.near_duplicate_pairs(buckets, threshold=88, min_chars=10)
@@ -117,8 +117,8 @@ def test_near_duplicate_pairs_can_exclude_exact_duplicate_pairs():
 def test_near_duplicate_pairs_can_compare_protected_bucket_with_safe_copy():
     cleanup = _load_cleanup_module()
     buckets = [
-        _bucket("anchor", "小雨决定周末去杭州参加朋友婚礼，需要提前买高铁票。", pinned=True),
-        _bucket("copy", "周末小雨要去杭州参加朋友婚礼，需要提前订高铁票。"),
+        _bucket("anchor", "Stella决定周末去杭州参加朋友婚礼，需要提前买高铁票。", pinned=True),
+        _bucket("copy", "周末Stella要去杭州参加朋友婚礼，需要提前订高铁票。"),
     ]
 
     pairs = cleanup.near_duplicate_pairs(buckets, threshold=80, min_chars=10)
@@ -129,8 +129,8 @@ def test_near_duplicate_pairs_can_compare_protected_bucket_with_safe_copy():
 def test_suggested_near_action_deletes_safe_copy_when_other_side_is_protected():
     cleanup = _load_cleanup_module()
     buckets = {
-        "anchor": _bucket("anchor", "小雨决定周末去杭州参加朋友婚礼，需要提前买高铁票。", pinned=True),
-        "copy": _bucket("copy", "周末小雨要去杭州参加朋友婚礼，需要提前订高铁票。"),
+        "anchor": _bucket("anchor", "Stella决定周末去杭州参加朋友婚礼，需要提前买高铁票。", pinned=True),
+        "copy": _bucket("copy", "周末Stella要去杭州参加朋友婚礼，需要提前订高铁票。"),
     }
 
     assert cleanup.suggested_near_action("anchor", "copy", buckets) == ("anchor", "copy")
@@ -147,8 +147,8 @@ def test_interactive_cleanup_deletes_exact_group_after_confirmation(monkeypatch)
     cleanup = _load_cleanup_module()
     bucket_mgr = FakeBucketManager()
     buckets = {
-        "keep": _bucket("keep", "小雨把重复导入清理掉。", importance=9),
-        "dupe": _bucket("dupe", "小雨把重复导入清理掉。", importance=5),
+        "keep": _bucket("keep", "Stella把重复导入清理掉。", importance=9),
+        "dupe": _bucket("dupe", "Stella把重复导入清理掉。", importance=5),
     }
     plan = cleanup.DuplicatePlan(
         key="same",
@@ -168,8 +168,8 @@ def test_interactive_cleanup_can_delete_suggested_near_duplicate_with_y(monkeypa
     cleanup = _load_cleanup_module()
     bucket_mgr = FakeBucketManager()
     buckets = {
-        "a": _bucket("a", "小雨周末要去杭州参加朋友婚礼，提前订高铁票。", importance=8),
-        "b": _bucket("b", "周末小雨去杭州参加朋友婚礼，需要提前买高铁票。", importance=5),
+        "a": _bucket("a", "Stella周末要去杭州参加朋友婚礼，提前订高铁票。", importance=8),
+        "b": _bucket("b", "周末Stella去杭州参加朋友婚礼，需要提前买高铁票。", importance=5),
     }
     monkeypatch.setattr("builtins.input", lambda prompt: "y")
 
@@ -185,8 +185,8 @@ def test_interactive_cleanup_can_delete_near_duplicate_by_side_number(monkeypatc
     cleanup = _load_cleanup_module()
     bucket_mgr = FakeBucketManager()
     buckets = {
-        "a": _bucket("a", "小雨周末要去杭州参加朋友婚礼，提前订高铁票。", importance=8),
-        "b": _bucket("b", "周末小雨去杭州参加朋友婚礼，需要提前买高铁票。", importance=5),
+        "a": _bucket("a", "Stella周末要去杭州参加朋友婚礼，提前订高铁票。", importance=8),
+        "b": _bucket("b", "周末Stella去杭州参加朋友婚礼，需要提前买高铁票。", importance=5),
     }
     monkeypatch.setattr("builtins.input", lambda prompt: "2")
 

@@ -10,7 +10,7 @@ from recall_engine import select_recall_candidates
 async def test_exact_recall_requires_known_graph_node(test_config):
     bucket_mgr = BucketManager(test_config)
     bucket_id = await bucket_mgr.create(
-        content="小橘把猫抓板推到门口，等小雨夸她。",
+        content="小橘把猫抓板推到门口，等Stella夸她。",
         name="小橘猫抓板",
         tags=["小橘", "猫抓板"],
         domain=["日常"],

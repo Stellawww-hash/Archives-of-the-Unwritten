@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -397,10 +397,7 @@ identity:
   user_name: $(yaml_quote "${user_name}")
   user_display_name: $(yaml_quote "${user_display_name}")
   user_aliases:
-    - "宝宝"
-    - "老婆"
-    - "亲爱的"
-    - "她"
+    - "Stella"
 
 tagging:
   model: $(yaml_quote "${tagging_model}")
@@ -974,9 +971,9 @@ first_deploy() {
   fi
 
   local ai_name user_name user_display_name
-  ai_name="$(prompt_text 'AI 名字' 'Haven')"
-  user_name="$(prompt_text '用户英文/内部名' 'Rain')"
-  user_display_name="$(prompt_text '用户显示名' '小雨')"
+  ai_name="$(prompt_text 'AI 名字' 'Claude')"
+  user_name="$(prompt_text '用户英文/内部名' 'Stella')"
+  user_display_name="$(prompt_text '用户显示名' 'Stella')"
 
   local tagging_base_url tagging_model tagging_key
   tagging_base_url="$(prompt_text '打标/合并 base_url' 'https://api.deepseek.com/v1')"

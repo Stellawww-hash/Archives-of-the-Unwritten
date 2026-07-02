@@ -186,7 +186,7 @@ async def test_hold_allows_custom_tags_without_reason(monkeypatch, bucket_mgr, d
     monkeypatch.setattr(server, "decay_engine", decay_eng)
     monkeypatch.setattr(server, "dehydrator", DummyDehydrator())
 
-    await server.hold("小雨想留下这条带自定义标签的记录。", tags="custom_tag,tone_warm")
+    await server.hold("Stella想留下这条带自定义标签的记录。", tags="custom_tag,tone_warm")
     buckets = await bucket_mgr.list_all(include_archive=True)
 
     assert len(buckets) == 1
@@ -199,7 +199,7 @@ async def test_read_bucket_returns_exact_content_without_touching(monkeypatch, b
     import server
 
     bucket_id = await bucket_mgr.create(
-        content="小雨说她想把这一刻留下来。",
+        content="Stella说她想把这一刻留下来。",
         name="精确读取",
         domain=["记忆"],
         tags=["custom_tag"],
@@ -214,7 +214,7 @@ async def test_read_bucket_returns_exact_content_without_touching(monkeypatch, b
     after = await bucket_mgr.get(bucket_id)
 
     assert payload["id"] == bucket_id
-    assert payload["content"] == "小雨说她想把这一刻留下来。"
+    assert payload["content"] == "Stella说她想把这一刻留下来。"
     assert payload["metadata"]["tags"] == ["custom_tag"]
     assert after["metadata"]["last_active"] == before["metadata"]["last_active"]
 
@@ -224,7 +224,7 @@ async def test_trace_allows_custom_tags_without_reason(monkeypatch, bucket_mgr, 
     import server
 
     bucket_id = await bucket_mgr.create(
-        content="小雨想留下这条记忆。",
+        content="Stella想留下这条记忆。",
         name="普通记忆",
         domain=["恋爱"],
     )
@@ -271,7 +271,7 @@ async def test_hold_writes_after_recall_pipeline_retirement(monkeypatch, bucket_
     monkeypatch.setattr(server, "_find_readonly_related_bucket", no_related_bucket)
     monkeypatch.setattr(server, "_queue_memory_enrichment", lambda bucket_id: None)
 
-    result = await server.hold(content="小雨要补一条写入路径更新后的测试。", tags="project_event")
+    result = await server.hold(content="Stella要补一条写入路径更新后的测试。", tags="project_event")
     buckets = await bucket_mgr.list_all(include_archive=True)
 
     assert result.startswith("新建→")
@@ -426,7 +426,7 @@ async def test_hold_feel_without_source_creates_whisper(monkeypatch, bucket_mgr,
     monkeypatch.setattr(server, "decay_engine", decay_eng)
 
     result = await server.hold(
-        content="我突然想小雨了，这句没有源记忆。",
+        content="我突然想Stella了，这句没有源记忆。",
         tags="private_note",
         feel=True,
         valence=0.72,
@@ -507,7 +507,7 @@ async def test_hold_returns_readonly_related_memory_without_merging(monkeypatch,
     import server
 
     old_id = await bucket_mgr.create(
-        content="小雨和 Haven 在旧窗口讨论过 dashboard 召回，想让新写入时提示相近旧条目。",
+        content="Stella和 Claude 在旧窗口讨论过 dashboard 召回，想让新写入时提示相近旧条目。",
         name="旧召回设想",
         tags=["召回"],
         domain=["恋爱"],
@@ -520,7 +520,7 @@ async def test_hold_returns_readonly_related_memory_without_merging(monkeypatch,
     monkeypatch.setattr(server, "_queue_memory_enrichment", lambda bucket_id: None)
 
     result = await server.hold(
-        content="小雨决定让写入时只返回相关旧记忆作为只读参考。",
+        content="Stella决定让写入时只返回相关旧记忆作为只读参考。",
         tags="召回",
         importance=6,
     )
