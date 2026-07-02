@@ -397,7 +397,10 @@ identity:
   user_name: $(yaml_quote "${user_name}")
   user_display_name: $(yaml_quote "${user_display_name}")
   user_aliases:
-    - "Stella"
+    - "宝宝"
+    - "老婆"
+    - "亲爱的"
+    - "她"
 
 tagging:
   model: $(yaml_quote "${tagging_model}")

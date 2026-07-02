@@ -42,7 +42,7 @@ def load_config(config_path: str = None) -> dict:
             "ai_name": "Claude",
             "user_name": "Stella",
             "user_display_name": "Stella",
-            "user_aliases": ["Stella"],
+            "user_aliases": ["宝宝", "老婆", "亲爱的", "她"],
         },
         "tagging": {
             "model": "deepseek-chat",

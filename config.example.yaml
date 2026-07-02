@@ -35,7 +35,10 @@ identity:
   user_name: "Stella"           # Dashboard-facing user name
   user_display_name: "Stella"   # How prompts refer to the human partner
   user_aliases:
-    - "Stella"
+    - "宝宝"
+    - "老婆"
+    - "亲爱的"
+    - "她"
 
 # --- Merge threshold / 桶合并阈值 ---
 # When storing a new memory, if similarity with an existing bucket exceeds
