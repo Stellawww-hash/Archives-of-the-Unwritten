@@ -235,7 +235,7 @@ async def test_trace_allows_custom_tags_without_reason(monkeypatch, bucket_mgr, 
     result = await server.trace(bucket_id=bucket_id, tags="custom_tag")
     bucket = await bucket_mgr.get(bucket_id)
 
-    assert "修改成功" in result
+    assert "已修改记忆桶" in result
     assert "custom_tag" in bucket["metadata"].get("tags", [])
 
 

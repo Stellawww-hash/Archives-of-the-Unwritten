@@ -36,6 +36,12 @@ class FakeBucketManager:
     async def touch(self, bucket_id: str) -> None:
         self.touched.append(bucket_id)
 
+    def record_search_hits(self, query: str, buckets, *, limit: int = 10) -> None:
+        pass
+
+    def record_surfacing(self, buckets) -> None:
+        pass
+
     def _calc_topic_score(self, query: str, bucket: dict) -> float:
         query = (query or "").lower()
         haystack = " ".join([
