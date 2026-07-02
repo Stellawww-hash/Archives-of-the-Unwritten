@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from bucket_manager import BucketManager
 from memory_edges import MemoryEdgeStore
-from reflection_engine import CLASSIFY_PROMPT, REFLECT_PROMPT, ReflectionEngine
+from reflection_engine import CLASSIFY_PROMPT, REFLECT_PROMPT_TEMPLATE, ReflectionEngine
 
 
 def _no_api_config(test_config: dict) -> dict:
@@ -22,10 +22,10 @@ def _no_api_config(test_config: dict) -> dict:
 
 
 def test_reflect_prompt_does_not_offer_fixed_chord_template():
-    assert "Fmaj9 -> C/E -> Am add9 -> G6sus4" not in REFLECT_PROMPT
-    assert "不要复用 schema 示例、旧输出或固定模板" in REFLECT_PROMPT
-    assert "不要默认复用最近日印象里常见的四和弦温柔模板" in REFLECT_PROMPT
-    assert "先在内部感受这段关系天气的情绪运动" in REFLECT_PROMPT
+    assert "Fmaj9 -> C/E -> Am add9 -> G6sus4" not in REFLECT_PROMPT_TEMPLATE
+    assert "不要复用 schema 示例、旧输出或固定模板" in REFLECT_PROMPT_TEMPLATE
+    assert "不要默认复用最近日印象里常见的四和弦温柔模板" in REFLECT_PROMPT_TEMPLATE
+    assert "先在内部感受这段关系天气的情绪运动" in REFLECT_PROMPT_TEMPLATE
 
 
 def test_classify_prompt_requires_felt_non_template_affect_anchor():

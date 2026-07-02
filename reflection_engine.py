@@ -11,7 +11,7 @@ from openai import AsyncOpenAI
 
 from bucket_manager import is_settled
 from dehydrator import get_prompt
-from identity import generic_identity_names, identity_names, render_identity_template
+from identity import identity_names, render_identity_template
 from memory_edges import RELATION_TYPES, MemoryEdgeStore
 from utils import strip_wikilinks
 
@@ -128,10 +128,6 @@ DIARY_MEMORY_PROMPT_TEMPLATE = """你是 Ombre-Brain 的日记长期记忆筛选
 }
 
 如果不值得写入，返回 {"should_write": false, "reason": "..."}。"""
-
-
-REFLECT_PROMPT = render_identity_template(REFLECT_PROMPT_TEMPLATE, generic_identity_names())
-DIARY_MEMORY_PROMPT = render_identity_template(DIARY_MEMORY_PROMPT_TEMPLATE, generic_identity_names())
 
 
 AFFECT_ANCHOR_HEADER = "### affect_anchor"

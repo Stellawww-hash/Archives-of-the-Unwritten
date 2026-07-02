@@ -38,12 +38,7 @@ def load_config(config_path: str = None) -> dict:
         "buckets_dir": os.path.join(os.path.dirname(os.path.abspath(__file__)), "buckets"),
         "state_dir": "",
         "merge_threshold": 75,
-        "identity": {
-            "ai_name": "Claude",
-            "user_name": "Stella",
-            "user_display_name": "Stella",
-            "user_aliases": ["宝宝", "老婆", "亲爱的", "她"],
-        },
+        # identity 默认值统一活在 identity.py（identity_names 自带兜底），这里不再重复
         "tagging": {
             "model": "deepseek-chat",
             "base_url": "https://api.deepseek.com/v1",
