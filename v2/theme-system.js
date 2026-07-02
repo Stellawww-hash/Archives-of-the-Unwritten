@@ -46,7 +46,7 @@
       name: '焦糖烤栗',
       desc: '奶油底 · 焦糖陶土 · 深栗 ink',
       vars: {
-        '--bg': '#fdf6f0',
+        '--bg': '#f9f0e7',
         '--paper': '#fffdfa',
         '--ink': '#3f2e21',
         '--accent': '#a56b4d',
