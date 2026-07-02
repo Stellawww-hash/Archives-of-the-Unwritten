@@ -56,7 +56,7 @@ from identity import identity_names
 from memory_edges import MemoryEdgeStore, RELATION_TYPES
 from reflection_engine import ReflectionEngine
 from cooccurrence_graph import get_graph
-from recall_engine import recall_settings, select_recall_candidates
+from recall_engine import passes_evidence, recall_settings, select_recall_candidates
 from utils import (
     bucket_text_for_embedding,
     count_tokens_approx,
@@ -1168,7 +1168,11 @@ async def _find_readonly_related_bucket(
         return None
 
     ranked = []
+    min_evidence = str(recall_settings(active_config).get("min_evidence", "medium"))
     for item in scored:
+        # 自动挂关联是系统主动注入，弱证据宁可不挂（宁缺毋滥）
+        if not passes_evidence(item, min_evidence):
+            continue
         bucket = {**item["bucket"], "_related_score": float(item.get("score", 0.0)) * 100.0}
         meta = bucket.get("metadata", {})
         if bucket.get("id") in exclude_ids:
@@ -3416,6 +3420,9 @@ RECALL_DEFAULTS = {
     "limit": 5,
     "keyword_min_score": 0.05,
     "min_partner_pmi": 0.5,
+    "strong_node_weight": 3.0,
+    "corroborate_keyword_score": 0.45,
+    "min_evidence": "medium",
 }
 
 
@@ -3468,6 +3475,8 @@ async def api_recall(request):
     related_per = _int_between(params.get("related_per"), 1, 0, 5)
     min_confidence = _float_between(params.get("min_confidence"), 0.55, 0.0, 1.0)
     min_score = _float_between(params.get("min_score"), settings["min_score"], 0.0, 1.0)
+    raw_min_evidence = str(params.get("min_evidence") or "").strip().lower()
+    min_evidence = raw_min_evidence if raw_min_evidence in {"weak", "medium", "strong"} else str(settings.get("min_evidence", "medium"))
     max_chars = _int_between(params.get("max_chars"), 6000, 200, 50000)
     do_touch = str(params.get("touch", "1")) not in {"0", "false"}
     exclude_ids = {
@@ -3489,6 +3498,9 @@ async def api_recall(request):
             break
         if item["score"] < min_score:
             break
+        # 证据门槛与分数排序无关，弱证据跳过而不是截断
+        if not passes_evidence(item, min_evidence):
+            continue
         bucket = item["bucket"]
         meta = bucket.get("metadata", {})
         content = _memory_recall_content(bucket)
@@ -3508,6 +3520,7 @@ async def api_recall(request):
             "keyword_score": item["keyword_score"],
             "importance_score": item["importance_score"],
             "freshness_score": item["freshness_score"],
+            "evidence": item.get("evidence", ""),
             "created": meta.get("created", ""),
             "content": content,
         })

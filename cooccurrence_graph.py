@@ -361,20 +361,30 @@ class CooccurrenceGraph:
         *,
         eligible_ids: set[str] | None = None,
     ) -> dict[str, float]:
+        return self._bucket_hits(node_weights, eligible_ids=eligible_ids)[0]
+
+    def _bucket_hits(
+        self,
+        node_weights: dict[str, float],
+        *,
+        eligible_ids: set[str] | None = None,
+    ) -> tuple[dict[str, float], dict[str, list[str]]]:
         weights = {_norm(node): float(weight) for node, weight in node_weights.items() if not _is_noise(node)}
         if not weights:
-            return {}
+            return {}, {}
         qmarks = ",".join("?" * len(weights))
         rows = self._conn.execute(
             f"SELECT bucket_id, node FROM bucket_nodes WHERE node IN ({qmarks})",
             tuple(weights.keys()),
         ).fetchall()
         scores: dict[str, float] = {}
+        hits: dict[str, list[str]] = {}
         for bucket_id, node in rows:
             if eligible_ids is not None and bucket_id not in eligible_ids:
                 continue
             scores[bucket_id] = scores.get(bucket_id, 0.0) + weights.get(node, 0.0)
-        return scores
+            hits.setdefault(bucket_id, []).append(node)
+        return scores, hits
 
     def query_nodes(self, query: str) -> tuple[list[str], list[str]]:
         known = self.all_nodes()
@@ -428,21 +438,31 @@ class CooccurrenceGraph:
 
         total = max(1, self.stats().get("bucketed", 1))
         dfs = self.node_dfs(matched)
-        node_weights: dict[str, float] = {}
+        direct_weights: dict[str, float] = {}
+        partner_weights: dict[str, float] = {}
         associated: list[str] = []
         for node in matched:
             df = max(1, dfs.get(node, 1))
-            node_weights[node] = max(node_weights.get(node, 0.0), 1.0 + math.log((total + 1) / df))
+            direct_weights[node] = max(direct_weights.get(node, 0.0), 1.0 + math.log((total + 1) / df))
             for partner, pmi in self.strong_partners(
                 node,
                 top_k=partner_top_k,
                 min_pmi=min_partner_pmi,
             ):
-                if partner not in node_weights:
+                if partner not in direct_weights and partner not in partner_weights:
                     associated.append(partner)
-                    node_weights[partner] = max(node_weights.get(partner, 0.0), 0.35 + min(0.45, pmi / 4.0))
+                    partner_weights[partner] = 0.35 + min(0.45, pmi / 4.0)
 
-        scores = self.buckets_for_nodes(node_weights, eligible_ids=eligible_ids)
+        node_weights = {**partner_weights, **direct_weights}
+        scores, hits = self._bucket_hits(node_weights, eligible_ids=eligible_ids)
+        evidence: dict[str, dict[str, Any]] = {}
+        for bucket_id, nodes in hits.items():
+            direct_nodes = [node for node in nodes if node in direct_weights]
+            evidence[bucket_id] = {
+                "direct_nodes": direct_nodes,
+                "max_direct_weight": round(max((direct_weights[n] for n in direct_nodes), default=0.0), 4),
+                "associated_nodes": [node for node in nodes if node not in direct_weights],
+            }
         if scores:
             max_score = max(scores.values()) or 1.0
             scores = {bucket_id: min(1.0, score / max_score) for bucket_id, score in scores.items()}
@@ -450,6 +470,7 @@ class CooccurrenceGraph:
             "terms": terms,
             "matched_nodes": matched,
             "associated_nodes": associated,
+            "bucket_evidence": evidence,
         }
 
     def stats(self) -> dict[str, int]:

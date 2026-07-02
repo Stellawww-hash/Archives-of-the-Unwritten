@@ -15,23 +15,56 @@ RECALL_DEFAULTS = {
     "limit": 5,
     "keyword_min_score": 0.05,
     "min_partner_pmi": 0.5,
+    # Evidence gate: absolute confidence, independent of per-query normalized scores
+    # 证据门槛：绝对置信度，不受"按本次最高分归一化"影响
+    "strong_node_weight": 3.0,
+    "corroborate_keyword_score": 0.45,
+    "min_evidence": "medium",
 }
+
+EVIDENCE_RANK = {"weak": 0, "medium": 1, "strong": 2}
 
 _ARCHIVE_TYPES = {"archive", "archived"}
 _TAG_SPLIT_RE = re.compile(r"[、，,；;/／|｜\s]+")
 _ASCII_BOUNDARY_RE = r"a-z0-9_.-"
 
 
-def recall_settings(config: dict[str, Any]) -> dict[str, float | int]:
+def recall_settings(config: dict[str, Any]) -> dict[str, float | int | str]:
     cfg = config.get("recall", {}) if isinstance(config.get("recall"), dict) else {}
-    out: dict[str, float | int] = {}
+    out: dict[str, float | int | str] = {}
     for key, default in RECALL_DEFAULTS.items():
         raw = cfg.get(key, default)
+        if isinstance(default, str):
+            out[key] = raw if isinstance(raw, str) and raw in EVIDENCE_RANK else default
+            continue
         try:
             out[key] = int(raw) if isinstance(default, int) else float(raw)
         except (TypeError, ValueError):
             out[key] = default
     return out
+
+
+def evidence_level(
+    direct_count: int,
+    max_direct_weight: float,
+    keyword_score: float,
+    settings: dict[str, Any],
+) -> str:
+    """Absolute match confidence, judged on raw evidence rather than normalized scores.
+    绝对命中置信度：看原始证据，不看归一化分数。"""
+    if direct_count >= 2:
+        return "strong"
+    if direct_count == 1:
+        if max_direct_weight >= float(settings["strong_node_weight"]):
+            return "medium"
+        if keyword_score >= float(settings["corroborate_keyword_score"]):
+            return "medium"
+    return "weak"
+
+
+def passes_evidence(item: dict[str, Any], min_evidence: str) -> bool:
+    floor = EVIDENCE_RANK.get(str(min_evidence), EVIDENCE_RANK["medium"])
+    return EVIDENCE_RANK.get(str(item.get("evidence")), 0) >= floor
 
 
 def _clamp01(value: Any) -> float:
@@ -163,6 +196,7 @@ def select_recall_candidates(
         sorted(keyword_scores.items(), key=lambda item: item[1], reverse=True)[: max(1, int(limit))]
     )
     candidate_ids = set(graph_scores) | set(keyword_top)
+    bucket_evidence = debug.get("bucket_evidence") if isinstance(debug.get("bucket_evidence"), dict) else {}
     scored: list[dict[str, Any]] = []
     for bucket_id in candidate_ids:
         bucket = bucket_map.get(bucket_id)
@@ -179,6 +213,8 @@ def select_recall_candidates(
             + importance_score * float(settings["importance_weight"])
             + freshness_score * float(settings["freshness_weight"])
         )
+        ev = bucket_evidence.get(bucket_id) or {}
+        direct_nodes = list(ev.get("direct_nodes") or [])
         scored.append(
             {
                 "bucket": bucket,
@@ -187,6 +223,13 @@ def select_recall_candidates(
                 "keyword_score": round(keyword_score, 4),
                 "importance_score": round(importance_score, 4),
                 "freshness_score": round(freshness_score, 4),
+                "evidence": evidence_level(
+                    len(direct_nodes),
+                    float(ev.get("max_direct_weight") or 0.0),
+                    keyword_score,
+                    settings,
+                ),
+                "direct_nodes": direct_nodes,
             }
         )
 
@@ -200,6 +243,8 @@ def select_recall_candidates(
                 "keyword_score": 1.0,
                 "importance_score": round(_clamp01(float(meta.get("importance", 5)) / 10.0), 4),
                 "freshness_score": round(_clamp01(bucket_mgr._calc_time_score(meta)), 4),
+                "evidence": "strong",
+                "direct_nodes": [],
                 "match_reason": "archive_tag",
                 "matched_tags": hits,
             }

@@ -95,6 +95,27 @@ decay:
     base: 1.0                     # Base weight / 基础权重
     arousal_boost: 0.8            # Arousal boost coefficient / 唤醒度加成系数
 
+# --- Exact recall / 精确召回（/api/recall 与自动关联）---
+# All keys optional; code defaults shown. Scores are normalized per query for RANKING;
+# the evidence gate below judges ABSOLUTE confidence so a lone weak hit cannot sneak in.
+# 全部可省略，下面是代码默认值。分数按本次查询归一化、只管排序；
+# 证据门槛看绝对置信度，防止"只擦到一个不咸不淡的词"的弱命中溜进注入。
+# recall:
+#   graph_weight: 0.50              # Co-occurrence graph channel / 共现图通道权重
+#   keyword_weight: 0.30            # Fuzzy keyword channel / 关键词通道权重
+#   importance_weight: 0.15
+#   freshness_weight: 0.05
+#   min_score: 0.5                  # Blended score floor / 混合分门槛
+#   limit: 5
+#   min_evidence: "medium"          # Evidence floor: weak|medium|strong / 证据门槛
+#                                   #   strong = query hits >=2 graph nodes directly
+#                                   #   medium = 1 node, but rare or keyword-corroborated
+#                                   #   weak   = single so-so node, uncorroborated
+#   strong_node_weight: 3.0         # Raw IDF weight for a single node to count as "rare enough"
+#                                   # 单节点算"够稀有"的原始 IDF 权重线（1+ln(总桶/df)）
+#   corroborate_keyword_score: 0.45 # Keyword score that corroborates a single-node hit
+#                                   # 能给单节点命中作证的关键词分（约=命中名字/标签）
+
 # --- Gateway / 网关代理配置 ---
 # Exposes OpenAI/Anthropic-compatible endpoints and forwards requests upstream.
 # Memory recall is served separately by /api/recall; the gateway does not inject memory.
