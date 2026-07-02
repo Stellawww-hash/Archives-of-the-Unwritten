@@ -251,16 +251,44 @@ async def test_bucket_manager_create_accepts_client_id_source_and_timezone(bucke
     assert bucket["metadata"]["updated_at"].endswith("+00:00")
 
 
-async def test_bucket_manager_delete_writes_tombstone(bucket_mgr, test_config):
+async def test_bucket_manager_soft_delete_keeps_no_tombstone(bucket_mgr, test_config):
+    # 软删除进 trash/ 还能 restore，文件也仍会被 sync 收集，不立碑
     bucket_id = await bucket_mgr.create(content="要删掉的记忆", name="要删掉")
 
     ok = await bucket_mgr.delete(bucket_id)
+    tombstone_path = Path(test_config["buckets_dir"]) / ".tombstones" / f"{bucket_id}.json"
+
+    assert ok is True
+    assert not tombstone_path.exists()
+
+
+async def test_bucket_manager_purge_writes_tombstone(bucket_mgr, test_config):
+    bucket_id = await bucket_mgr.create(content="要删掉的记忆", name="要删掉")
+    await bucket_mgr.delete(bucket_id)
+
+    ok = await bucket_mgr.purge(bucket_id)
     tombstone_path = Path(test_config["buckets_dir"]) / ".tombstones" / f"{bucket_id}.json"
     tombstone = sync.parse_tombstone(tombstone_path)
 
     assert ok is True
     assert tombstone["id"] == bucket_id
     assert tombstone["source"] == "deleted"
+
+
+async def test_bucket_manager_empty_trash_writes_tombstones(bucket_mgr, test_config):
+    first = await bucket_mgr.create(content="回收站记忆一", name="回收一")
+    second = await bucket_mgr.create(content="回收站记忆二", name="回收二")
+    await bucket_mgr.delete(first)
+    await bucket_mgr.delete(second)
+
+    count = await bucket_mgr.empty_trash()
+    tombstones_dir = Path(test_config["buckets_dir"]) / ".tombstones"
+
+    assert count == 2
+    for bucket_id in (first, second):
+        tombstone = sync.parse_tombstone(tombstones_dir / f"{bucket_id}.json")
+        assert tombstone["id"] == bucket_id
+        assert tombstone["source"] == "deleted"
 
 
 async def test_bucket_manager_update_preserves_client_source(bucket_mgr):

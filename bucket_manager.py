@@ -888,17 +888,24 @@ class BucketManager:
 
     async def purge(self, bucket_id: str) -> bool:
         """
-        Permanently remove a bucket file.
-        永久物理删除桶文件。
+        Permanently remove a bucket file, leaving a tombstone for sync.
+        永久物理删除桶文件，并留下墓碑供同步端识别删除。
         """
         file_path = self._find_bucket_file(bucket_id)
         if not file_path:
             return False
+        # 立碑要读原文件的 name/type/created，必须在删除前构建
+        tombstone = self._build_tombstone(bucket_id, file_path)
         try:
             os.remove(file_path)
         except OSError as e:
             logger.error(f"Failed to purge bucket file / 物理删除桶失败: {file_path}: {e}")
             return False
+        try:
+            self._write_tombstone(tombstone)
+        except Exception as e:
+            # 文件已删成功，立碑失败只警告，不改变 purge 结果
+            logger.warning(f"Tombstone write failed after purge / 立碑失败: {bucket_id}: {e}")
         logger.info(f"Purged bucket / 永久删除桶: {bucket_id}")
         try:
             from cooccurrence_graph import remove_bucket_safely
@@ -909,8 +916,8 @@ class BucketManager:
 
     async def empty_trash(self) -> int:
         """
-        Permanently remove every bucket in trash/.
-        清空回收站，返回删除数量。
+        Permanently remove every bucket in trash/, leaving tombstones.
+        清空回收站（逐个立碑），返回删除数量。
         """
         if not os.path.exists(self.trash_dir):
             return 0
@@ -919,11 +926,20 @@ class BucketManager:
             for filename in files:
                 if not filename.endswith(".md"):
                     continue
+                path = os.path.join(root, filename)
+                bucket = self._load_bucket(path)
+                tombstone = self._build_tombstone(bucket["id"], path) if bucket else None
                 try:
-                    os.remove(os.path.join(root, filename))
+                    os.remove(path)
                     count += 1
                 except OSError as e:
                     logger.error(f"Failed to purge trash file / 清空回收站失败: {filename}: {e}")
+                    continue
+                if tombstone:
+                    try:
+                        self._write_tombstone(tombstone)
+                    except Exception as e:
+                        logger.warning(f"Tombstone write failed / 立碑失败: {tombstone['id']}: {e}")
         return count
 
     async def list_trash(self) -> list[dict]:
