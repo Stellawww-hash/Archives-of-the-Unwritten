@@ -155,6 +155,82 @@ function CfgChordPanel({ config, saving, onToggle }) {
   );
 }
 
+function CfgVectorPanel({ state, saving, polling, onLocal, onCommit, onBackfill }) {
+  const emb = state.embedding || {};
+  const sem = state.semantic || {};
+  const dft = state.defaults || { min_cosine: 0.55, top_k: 3, corroborate_ratio: 40 };
+  const cov = state.coverage || { embedded: 0, total: 0 };
+  const bf = state.backfill || {};
+  const keyHint = emb.key_source === 'embedding' ? '独立 key'
+    : emb.key_source === 'tagging' ? '复用打标 key' : '⚠ 没有可用 key';
+  const mc = sem.min_cosine == null ? dft.min_cosine : sem.min_cosine;
+  const cr = sem.corroborate_ratio == null ? dft.corroborate_ratio : sem.corroborate_ratio;
+  const toggles = [
+    { key: 'embedding', on: !!emb.enabled, label: '向量引擎',
+      hint: (emb.model || 'BAAI/bge-m3') + ' · ' + keyHint + ' · 开着时新写入自动嵌入',
+      patch: { embedding: { enabled: !emb.enabled } } },
+    { key: 'semantic', on: !!sem.enabled, label: '语义兜底',
+      hint: '精确召回交白卷时，用向量低声补一次；命中要过余弦线并有字面佐证。',
+      patch: { semantic: { enabled: !sem.enabled } } },
+  ];
+  return (
+    <div className="cfg-vector">
+      <div className="cfg-card-hd">
+        <h3 className="cfg-card-title">向量兜底</h3>
+        <span className="cfg-card-sub">二梯队语义召回 · 只在一梯队空手时出场，结果标 semantic</span>
+      </div>
+      <div className="cfg-toggle-list">
+        {toggles.map(t => (
+          <button key={t.key} type="button" className={'cfg-toggle-item' + (t.on ? ' is-on' : '')}
+            onClick={() => onCommit(t.patch)} disabled={saving}>
+            <span className="cfg-toggle-copy">
+              <span className="cfg-toggle-label">{t.label}</span>
+              <span className="cfg-toggle-hint">{t.hint}</span>
+            </span>
+            <span className={'obx-toggle' + (t.on ? ' obx-toggle--on' : '')}><span className="obx-toggle-thumb" /></span>
+          </button>
+        ))}
+      </div>
+      {sem.enabled && !emb.effective && (
+        <p className="cfg-vector-warn">语义兜底开着，但向量引擎没生效（开关关着或缺 key）——兜底不会有结果。</p>
+      )}
+      <div className="cfg-param-block" style={{ marginTop: 20 }}>
+        <div className="cfg-param-head"><span className="cfg-param-name">余弦下限 min_cosine</span><span className="cfg-param-val">{Number(mc).toFixed(2)}</span></div>
+        <input type="range" className="cfg-slider cfg-slider--wide" min={0.3} max={0.8} step={0.01} value={mc}
+          onChange={e => onLocal({ semantic: { min_cosine: parseFloat(e.target.value) } })}
+          onMouseUp={e => onCommit({ semantic: { min_cosine: parseFloat(e.target.value) } })}
+          onTouchEnd={e => onCommit({ semantic: { min_cosine: parseFloat(e.target.value) } })}
+          style={{ '--pct': ((mc - 0.3) / 0.5) * 100 + '%' }} />
+        <p className="cfg-slider-hint">分数不到线不注入。0.55 是 16 桶实测校准（正例≈0.57 / 负例上缘≈0.52）；馆变大后拿负例复核。</p>
+      </div>
+      <div className="cfg-param-block">
+        <div className="cfg-param-head"><span className="cfg-param-name">字面佐证 corroborate</span><span className="cfg-param-val">{cr}</span></div>
+        <input type="range" className="cfg-slider cfg-slider--wide" min={0} max={100} step={5} value={cr}
+          onChange={e => onLocal({ semantic: { corroborate_ratio: parseInt(e.target.value) } })}
+          onMouseUp={e => onCommit({ semantic: { corroborate_ratio: parseInt(e.target.value) } })}
+          onTouchEnd={e => onCommit({ semantic: { corroborate_ratio: parseInt(e.target.value) } })}
+          style={{ '--pct': cr + '%' }} />
+        <p className="cfg-slider-hint">余弦分再高、字面零交集也只进 debug——纯语义漂移不许注入。0 = 不要求佐证。</p>
+      </div>
+      <div className="cfg-param-block">
+        <div className="cfg-param-head"><span className="cfg-param-name">兜底条数 top_k</span></div>
+        <CfgNumberInput value={sem.top_k == null ? dft.top_k : sem.top_k} min={1} max={10} step={1}
+          onChange={v => onCommit({ semantic: { top_k: v } })} />
+      </div>
+      <div className="cfg-vector-cov">
+        <span className="cfg-vector-cov-num">向量覆盖 <em>{cov.embedded}</em>/{cov.total}</span>
+        {bf.running
+          ? <span className="cfg-vector-cov-run">补扫中 · {(bf.done || 0) + (bf.failed || 0)}/{bf.total || '?'}{bf.failed ? ' · 失败 ' + bf.failed : ''}</span>
+          : <button className="cfg-btn-ghost" onClick={onBackfill} disabled={polling || !emb.effective}
+              title={emb.effective ? '给没有向量的存量桶补嵌入（幂等，改过才重跑）' : '向量引擎未生效'}>⟳ 补扫存量</button>}
+      </div>
+      {!bf.running && cov.total > 0 && cov.embedded < cov.total && (
+        <p className="cfg-slider-hint" style={{ marginTop: 6 }}>有 {cov.total - cov.embedded} 个桶没向量（新写的会自动嵌，旧的点补扫）。</p>
+      )}
+    </div>
+  );
+}
+
 function ConfigPage() {
   const [data, setData] = ccS(null);
   const [loadErr, setLoadErr] = ccS(null);
@@ -180,6 +256,11 @@ function ConfigPage() {
   const [decayCfg, setDecayCfg] = ccS(null);     // { current, defaults, schema }
   const [decaySaving, setDecaySaving] = ccS(false);
   const [decayResetting, setDecayResetting] = ccS(false);
+
+  // 向量兜底配置 (embedding 引擎 + recall.semantic 二梯队)
+  const [vectorCfg, setVectorCfg] = ccS(null);   // { embedding, semantic, defaults, coverage, backfill }
+  const [vectorSaving, setVectorSaving] = ccS(false);
+  const [vectorPolling, setVectorPolling] = ccS(false);
 
   // Prompt 配置 (LLM system prompt 编辑)
   const [promptCfg, setPromptCfg] = ccS(null);   // { current, defaults, overridden, schema }
@@ -224,6 +305,12 @@ function ConfigPage() {
       if (r.ok) setDecayCfg(await r.json());
     } catch (e) { /* 沉默 */ }
   };
+  const fetchVector = async () => {
+    try {
+      const r = await fetch('/api/config/vector');
+      if (r.ok) setVectorCfg(await r.json());
+    } catch (e) { /* 沉默 */ }
+  };
   const fetchPrompts = async () => {
     try {
       const r = await fetch('/api/prompts-config');
@@ -234,7 +321,7 @@ function ConfigPage() {
       }
     } catch (e) { /* 沉默 */ }
   };
-  ccE(() => { fetchAll(); fetchStrategy(); fetchChord(); fetchDecay(); fetchPrompts(); }, []);
+  ccE(() => { fetchAll(); fetchStrategy(); fetchChord(); fetchDecay(); fetchVector(); fetchPrompts(); }, []);
 
   // ─── Prompt 编辑相关 ───
   const isPromptOverridden = (key) => promptCfg && promptCfg.overridden && promptCfg.overridden.includes(key);
@@ -401,8 +488,57 @@ function ConfigPage() {
     }
   };
 
-  const startNew = () => { setEditing({ id: '', name: '', model: '', base_url: '', api_key: '', _preset: '' }); setShowKey(false); };
-  const startEdit = (p) => { setEditing({ id: p.id, name: p.name, model: p.model, base_url: p.base_url, api_key: '', _preset: '' }); setShowKey(false); };
+  // 向量兜底: 本地乐观合并 + commit 保存 + 后台补扫轮询
+  const mergeVector = (c, patch) => ({
+    ...c,
+    embedding: { ...c.embedding, ...(patch.embedding || {}) },
+    semantic: { ...c.semantic, ...(patch.semantic || {}) },
+  });
+  const localVector = (patch) => setVectorCfg(c => (c ? mergeVector(c, patch) : c));
+  const updateVector = async (patch) => {
+    if (!vectorCfg) return;
+    const old = vectorCfg;
+    setVectorCfg(c => mergeVector(c, patch));
+    setVectorSaving(true);
+    try {
+      const r = await fetch('/api/config/vector', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      setVectorCfg(d);
+      setAppliedAt(new Date().toLocaleString('zh-CN', { hour12: false }) + ' · 向量配置已保存');
+    } catch (e) {
+      alert('向量配置保存失败: ' + e.message);
+      setVectorCfg(old);
+    } finally {
+      setVectorSaving(false);
+    }
+  };
+  const startVectorBackfill = async () => {
+    setVectorPolling(true);
+    try {
+      const r = await fetch('/api/config/vector/backfill', { method: 'POST' });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+      // 轮询到后台跑完为止(上限 10 分钟,幂等,中断无害)
+      for (let i = 0; i < 400; i++) {
+        await new Promise(res => setTimeout(res, 1500));
+        const rr = await fetch('/api/config/vector');
+        if (!rr.ok) break;
+        const dd = await rr.json();
+        setVectorCfg(dd);
+        if (!dd.backfill || !dd.backfill.running) break;
+      }
+    } catch (e) {
+      alert('补扫失败: ' + e.message);
+    } finally {
+      setVectorPolling(false);
+    }
+  };
+
+  const startNew = () => { setEditing({ id: '', name: '', model: '', base_url: '', api_key: '', _preset: '' }); setShowKey(false); };  const startEdit = (p) => { setEditing({ id: p.id, name: p.name, model: p.model, base_url: p.base_url, api_key: '', _preset: '' }); setShowKey(false); };
   const cancelEdit = () => setEditing(null);
 
   const applyPreset = (presetId) => {
@@ -731,6 +867,18 @@ function ConfigPage() {
             onChange={(patch) => setStrategy(s => ({ ...s, ...patch }))}
             onCommit={saveStrategy}
           />
+        </section>
+        <section className="cfg-card">
+          {!vectorCfg
+            ? <div style={{ color: 'var(--ink-4)', fontSize: 12 }}>载入中…</div>
+            : <CfgVectorPanel
+                state={vectorCfg}
+                saving={vectorSaving}
+                polling={vectorPolling}
+                onLocal={localVector}
+                onCommit={updateVector}
+                onBackfill={startVectorBackfill}
+              />}
         </section>
         <section className="cfg-card">
           <CfgChordPanel

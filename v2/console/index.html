@@ -6824,6 +6824,8 @@ body {
 .obx-badge--pinned{ color:var(--c-pin); border-color:var(--c-pin); }
 .obx-badge--feel{ color:var(--c-feel); border-color:var(--c-feel); }
 .obx-badge--highlight{ color:var(--c-highlight); border-color:var(--c-highlight); }
+.obx-badge--ev-strong{ color:var(--accent); border-color:var(--accent); background:var(--accent-bg); }
+.obx-badge--ev-weak{ opacity:.6; }
 .obx-recent-kind{ font-size:10px; font-family:var(--mono); padding:1px 7px; border-radius:999px; flex-shrink:0; letter-spacing:0.04em; }
 .obx-recent-kind--surface{ color:var(--accent); background:var(--accent-bg); border:1px solid color-mix(in oklab, var(--accent) 30%, transparent); }
 .obx-recent-kind--search{ color:var(--ink-3); background:var(--paper-2); border:1px solid var(--line); }
@@ -6929,6 +6931,11 @@ body {
 .cfg-toggle-hint{ font-size:11.5px; line-height:1.45; color:var(--ink-4); }
 .cfg-decay-grid--two{ display:grid; grid-template-columns:1fr 1fr; gap:8px 32px; }
 @media (max-width:700px){ .cfg-decay-grid--two{ grid-template-columns:1fr; } }
+.cfg-vector-warn{ margin:12px 0 0; padding:9px 12px; font-size:12px; line-height:1.5; color:#8B4A4A; background:rgba(139,74,74,0.06); border:0.5px solid rgba(139,74,74,0.25); border-radius:6px; }
+.cfg-vector-cov{ display:flex; align-items:center; gap:14px; margin-top:20px; padding-top:16px; border-top:1px solid var(--line); }
+.cfg-vector-cov-num{ font-size:13px; color:var(--ink-2); }
+.cfg-vector-cov-num em{ font-style:normal; font-family:var(--mono); font-weight:500; color:var(--accent); }
+.cfg-vector-cov-run{ font-size:12px; color:var(--accent); font-family:var(--mono); }
 
 /* ────────── 导入 ────────── */
 .oc-drop {

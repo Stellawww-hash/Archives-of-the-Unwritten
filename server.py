@@ -56,7 +56,19 @@ from identity import identity_names
 from memory_edges import MemoryEdgeStore, RELATION_TYPES
 from reflection_engine import ReflectionEngine
 from cooccurrence_graph import get_graph
-from recall_engine import passes_evidence, recall_settings, recall_with_fallback, select_recall_candidates
+from embedding_engine import (
+    content_hash as embedding_content_hash,
+    embedding_settings,
+    get_engine as get_embedding_engine,
+)
+from recall_engine import (
+    SEMANTIC_DEFAULTS,
+    passes_evidence,
+    recall_settings,
+    recall_with_fallback,
+    select_recall_candidates,
+    semantic_settings,
+)
 from utils import (
     bucket_text_for_embedding,
     count_tokens_approx,
@@ -4377,6 +4389,160 @@ async def api_config_strategy_post(request):
         "merge_threshold": config.get("merge_threshold", 75),
         "max_recall": _recall_settings().get("limit", 5),
     })
+
+
+# ── Vector fallback config / 向量兜底配置（embedding 引擎 + recall.semantic）──
+# Dashboard-facing switchboard for the second-tier semantic fallback:
+# before this, flipping the switch meant editing config.runtime.yaml inside
+# the container by hand (2026-07-03 launch night did exactly that).
+# 二梯队语义兜底的仪表盘开关面板：在此之前开关只能进容器手改 runtime config。
+
+_vector_backfill_state: dict = {
+    "running": False, "done": 0, "failed": 0, "total": 0, "finished_at": "",
+}
+
+
+def _vector_scope_buckets(buckets: list[dict]) -> list[tuple[str, str, str]]:
+    """Non-archive buckets with embeddable text → (id, text, hash).
+    口径与 backfill_embeddings.py 一致：归档桶不算，空文本不算。"""
+    out: list[tuple[str, str, str]] = []
+    for b in buckets:
+        if str((b.get("metadata") or {}).get("type") or "").lower() in ("archive", "archived"):
+            continue
+        text = bucket_text_for_embedding(b)
+        if not text:
+            continue
+        out.append((b["id"], text, embedding_content_hash(text)))
+    return out
+
+
+async def _vector_config_state() -> dict:
+    embed_cfg = config.get("embedding") if isinstance(config.get("embedding"), dict) else {}
+    tagging_cfg = config.get("tagging") if isinstance(config.get("tagging"), dict) else {}
+    if str(embed_cfg.get("api_key") or ""):
+        key_source = "embedding"
+    elif str(tagging_cfg.get("api_key") or ""):
+        key_source = "tagging"
+    else:
+        key_source = "none"
+    engine = get_embedding_engine(config)
+    scope = _vector_scope_buckets(await bucket_mgr.list_all(include_archive=True))
+    covered = sum(1 for bucket_id, _, h in scope if engine.get_stored_hash(bucket_id) == h)
+    return {
+        "embedding": {
+            "enabled": bool(embed_cfg.get("enabled", False)),
+            # effective = 开关开着且 key/base_url 都在，引擎真能跑
+            "effective": bool(engine.enabled),
+            "model": embedding_settings(config)["model"],
+            "key_source": key_source,
+        },
+        "semantic": semantic_settings(config),
+        "defaults": dict(SEMANTIC_DEFAULTS),
+        # 严格口径：content_hash 一致才算覆盖——改过没重嵌的桶不算
+        "coverage": {"embedded": covered, "total": len(scope)},
+        "backfill": dict(_vector_backfill_state),
+    }
+
+
+async def _run_vector_backfill(interval: float = 0.3) -> None:
+    """In-server incremental backfill, same discipline as backfill_embeddings.py:
+    hash-idempotent, rate-limited, one 5s-backoff retry per item.
+    后台任务；挂了只记日志，绝不连累主链路。"""
+    state = _vector_backfill_state
+    state.update({"running": True, "done": 0, "failed": 0, "total": 0})
+    try:
+        engine = get_embedding_engine(config)
+        scope = _vector_scope_buckets(await bucket_mgr.list_all(include_archive=True))
+        todo = [
+            (bucket_id, text, h)
+            for bucket_id, text, h in scope
+            if engine.get_stored_hash(bucket_id) != h
+        ]
+        state["total"] = len(todo)
+        for i, (bucket_id, text, h) in enumerate(todo):
+            ok = await engine.generate_and_store(bucket_id, text, h)
+            if not ok:
+                await asyncio.sleep(5)
+                ok = await engine.generate_and_store(bucket_id, text, h)
+            if ok:
+                state["done"] += 1
+            else:
+                state["failed"] += 1
+            if i < len(todo) - 1 and interval > 0:
+                await asyncio.sleep(interval)
+    except Exception as e:
+        logger.warning(f"Vector backfill crashed: {e}")
+    finally:
+        state["running"] = False
+        state["finished_at"] = now_iso()
+
+
+@mcp.custom_route("/api/config/vector", methods=["GET"])
+async def api_config_vector_get(request):
+    from starlette.responses import JSONResponse
+    err = _require_dashboard_auth(request)
+    if err:
+        return err
+    return JSONResponse(await _vector_config_state())
+
+
+@mcp.custom_route("/api/config/vector", methods=["POST"])
+async def api_config_vector_post(request):
+    from starlette.responses import JSONResponse
+    err = _require_dashboard_auth(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    if not isinstance(body, dict):
+        return JSONResponse({"error": "body must be object"}, status_code=400)
+
+    embed_body = body.get("embedding") if isinstance(body.get("embedding"), dict) else {}
+    if "enabled" in embed_body:
+        config.setdefault("embedding", {})["enabled"] = bool(embed_body["enabled"])
+
+    sem_body = body.get("semantic") if isinstance(body.get("semantic"), dict) else {}
+    if sem_body:
+        recall_cfg = config.setdefault("recall", {})
+        sem_cfg = recall_cfg.setdefault("semantic", {})
+        if "enabled" in sem_body:
+            sem_cfg["enabled"] = bool(sem_body["enabled"])
+        if "min_cosine" in sem_body:
+            sem_cfg["min_cosine"] = _float_between(
+                sem_body.get("min_cosine"), SEMANTIC_DEFAULTS["min_cosine"], 0.0, 1.0
+            )
+        if "top_k" in sem_body:
+            sem_cfg["top_k"] = _int_between(sem_body.get("top_k"), SEMANTIC_DEFAULTS["top_k"], 1, 10)
+        if "corroborate_ratio" in sem_body:
+            sem_cfg["corroborate_ratio"] = _int_between(
+                sem_body.get("corroborate_ratio"), SEMANTIC_DEFAULTS["corroborate_ratio"], 0, 100
+            )
+
+    _persist_runtime_overlay({
+        "embedding": config.get("embedding", {}),
+        "recall": config.get("recall", {}),
+    })
+    return JSONResponse(await _vector_config_state())
+
+
+@mcp.custom_route("/api/config/vector/backfill", methods=["POST"])
+async def api_config_vector_backfill(request):
+    from starlette.responses import JSONResponse
+    err = _require_dashboard_auth(request)
+    if err:
+        return err
+    engine = get_embedding_engine(config)
+    if not engine.enabled:
+        return JSONResponse(
+            {"error": "向量引擎未生效——先打开开关并确认有可用的 key/base_url"},
+            status_code=400,
+        )
+    if _vector_backfill_state["running"]:
+        return JSONResponse({"ok": True, "already_running": True, "backfill": dict(_vector_backfill_state)})
+    asyncio.create_task(_run_vector_backfill())
+    return JSONResponse({"ok": True, "started": True})
 
 
 @mcp.custom_route("/api/decay-config", methods=["GET"])
