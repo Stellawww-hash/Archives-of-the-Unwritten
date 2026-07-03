@@ -110,8 +110,9 @@
   };
 
   // 全字段搜索(标题 / 摘要 / 标签 / 域 / 完整正文) —— 调 /api/search 拿后端 fuzz 命中
-  // 默认 include_vector=false:只返回真的"含 query"的桶,不掺向量(语义)结果,
-  //   避免出现 title/summary/body 都不含 query 但因语义相近被混进结果的污染情况
+  // 只返回真的"含 query"的桶,避免 title/summary/body 都不含 query 的内容混进结果
+  // 注: include_vector 参数后端 /api/search 当前不认(向量只活在 seek/recall 的二梯队兜底);
+  //     传了也只是无害的死参数,vector_hits 恒为 []
   // 返回 { keyword_hits: [{id, name, score, matched_in: ['title'|'summary'|'tag'|'domain'|'content'], ...}], vector_hits: [] }
   // 调用方拿到 ids 集合作为白名单过滤本地 items;matched_in 给 UI 标"命中: 正文"用
   window.__obSearch = async function (query, opts) {
@@ -172,7 +173,9 @@
     return r.json();
   };
 
-  // 全库语义相似(embedding cosine) — modal "可能关联"区用
+  // 全库相似 — modal "可能关联"区用
+  // 注: 后端是 keyword scorer 顶替实现(server.py api_bucket_similar), 不是向量;
+  //     别再被这行注释骗去以为 embedding 基础设施在这儿(2026-07-03 已有人中招)
   window.__obFetchSimilar = async function (id, n) {
     var r = await fetch('/api/bucket/' + encodeURIComponent(id) + '/similar?n=' + (n || 5));
     if (!r.ok) throw new Error('GET /similar ' + r.status);
