@@ -386,18 +386,21 @@ class CooccurrenceGraph:
             hits.setdefault(bucket_id, []).append(node)
         return scores, hits
 
-    def query_nodes(self, query: str) -> tuple[list[str], list[str]]:
+    def query_nodes(self, query: str) -> tuple[list[str], list[str], set[str]]:
         known = self.all_nodes()
         terms = extract_query_terms(query, known)
         dfs = self.node_dfs(terms)
         matched: list[str] = []
         seen: set[str] = set()
+        discounted: set[str] = set()
 
-        def mark(node: str) -> None:
+        def mark(node: str, discount: bool = False) -> None:
             node = _norm(node)
             if node and node not in seen:
                 seen.add(node)
                 matched.append(node)
+                if discount:
+                    discounted.add(node)
 
         for term in terms:
             if term in dfs:
@@ -408,6 +411,14 @@ class CooccurrenceGraph:
         specific_terms = [
             term for term in terms
             if len(term) >= _MIN_LEN and _is_specific_word(term) and general_word_freq(term) < _RARE_NAME_MAX_GF
+        ]
+        # 中频子词（_RARE_NAME_MAX_GF <= freq < 3000）：也允许打开长节点，
+        # 但命中的节点权重打对折（见 recall_scores）——"利息"(freq≈1400) 能打开
+        # "利息面议"，又不至于让中频词全价乱开门。
+        midfreq_terms = [
+            term for term in terms
+            if len(term) >= _MIN_LEN and _is_specific_word(term)
+            and general_word_freq(term) >= _RARE_NAME_MAX_GF
         ]
         for node in known:
             if node in seen or len(node) < _MIN_LEN:
@@ -421,8 +432,10 @@ class CooccurrenceGraph:
                 mark(node)
             elif any(term in node for term in specific_terms):
                 mark(node)
+            elif any(term in node for term in midfreq_terms):
+                mark(node, discount=True)
 
-        return terms, matched
+        return terms, matched, discounted
 
     def recall_scores(
         self,
@@ -432,7 +445,7 @@ class CooccurrenceGraph:
         partner_top_k: int = 5,
         min_partner_pmi: float = 0.5,
     ) -> tuple[dict[str, float], dict[str, Any]]:
-        terms, matched = self.query_nodes(query)
+        terms, matched, discounted = self.query_nodes(query)
         if not terms or not matched:
             return {}, {"terms": terms, "matched_nodes": matched, "associated_nodes": []}
 
@@ -443,7 +456,10 @@ class CooccurrenceGraph:
         associated: list[str] = []
         for node in matched:
             df = max(1, dfs.get(node, 1))
-            direct_weights[node] = max(direct_weights.get(node, 0.0), 1.0 + math.log((total + 1) / df))
+            weight = 1.0 + math.log((total + 1) / df)
+            if node in discounted:
+                weight *= 0.5  # 中频子词开的门，半价（拍板决策项 #2）
+            direct_weights[node] = max(direct_weights.get(node, 0.0), weight)
             for partner, pmi in self.strong_partners(
                 node,
                 top_k=partner_top_k,
