@@ -168,8 +168,12 @@
     if (patch.settled != null) body.settled = !!patch.settled;
     else if (patch.internalized != null) body.settled = !!patch.internalized;
     if (patch.noise != null) {
-      body.settled = !!patch.noise;
-      if (patch.noise) body.importance = 1;
+      if (patch.noise) {
+        body.settled = true;   // 标噪声 = 沉底 + 重要度锁 1
+        body.importance = 1;
+      } else if (body.settled == null) {
+        body.settled = false;  // 单独取消噪声 = 复活; 有显式 settled/internalized 信号时以显式为准
+      }
     }
     // feel 在 ombre-brain 是 type 字段(feel / dynamic),update 端点已暴露 type 切换
     // (commit 089e440 加进了 allowed) — 跟 console bridge 同步处理

@@ -195,8 +195,12 @@
     if (patch.settled != null) body.settled = !!patch.settled;
     else if (patch.internalized != null) body.settled = !!patch.internalized;
     if (patch.noise != null) {
-      body.settled = !!patch.noise;
-      if (patch.noise) body.importance = 1;
+      if (patch.noise) {
+        body.settled = true;   // 标噪声 = 沉底 + 重要度锁 1
+        body.importance = 1;
+      } else if (body.settled == null) {
+        body.settled = false;  // 单独取消噪声 = 复活; 有显式 settled/internalized 信号时以显式为准
+      }
     }
     // event_time:patch 里的 date/time(本地)组装成 UTC ISO,空 → 后端清掉 metadata.event_time
     if (patch.event_time != null) {

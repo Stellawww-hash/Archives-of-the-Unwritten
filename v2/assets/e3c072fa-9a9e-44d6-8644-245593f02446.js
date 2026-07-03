@@ -102,7 +102,7 @@ function ItemModal({ item, allItems, onClose, onNavigate, onOpenItem, onUpdate }
       date: item.date || '',
       time: item.time || '',
       importance: item.importance,
-      tags: [...(item.tags || [])],
+      tags: (item.tags || []).filter(t => !PSEUDO_TAG_SET[String(t)]),
       protected: !!item.protected,
       pinned: !!item.pinned,
       feel: !!item.feel,
@@ -229,7 +229,10 @@ function ItemModal({ item, allItems, onClose, onNavigate, onOpenItem, onUpdate }
 
   // 注: '亲手写' / 'AI 写入' 已迁到 metadata.created_by 字段(三态 user/ai/import),
   // 不再放进 tag 候选 — 避免双轨制 (字段 + tag 同表达一件事)
-  const allTagOptions = ['Settled', '保护', '重要', 'feel(柔软)', '编程', '工作', '恋爱', '创作', 'AI', '出行', '内心', '日常', '成长'];
+  // 伪标签 = 状态字段的显示投影(与 bridge stripPseudoTags 的 PSEUDO_TAGS 对应), 提交时会被剥掉
+  // 不进标签墙、不进编辑草稿 — 状态请用下方的开关改, 否则"删掉 Settled 标签"看似成功实则静默无效
+  const PSEUDO_TAG_SET = { '亲手写': 1, 'AI 写入': 1, '导入': 1, 'Settled': 1, '保护': 1, '重要': 1, '高亮': 1, 'feel(柔软)': 1 };
+  const allTagOptions = ['编程', '工作', '恋爱', '创作', 'AI', '出行', '内心', '日常', '成长'];
   const allDraftTags = Array.from(new Set([...(draft?.tags || []), ...allTagOptions]));
 
   return (
@@ -502,7 +505,21 @@ function ItemModal({ item, allItems, onClose, onNavigate, onOpenItem, onUpdate }
                   <span>♡ feel</span>
                 </label>
                 <label className={`ob-modal-edit-flag ${draft.internalized ? 'on' : ''}`}>
-                  <input type="checkbox" checked={draft.internalized} onChange={(e) => setDraft(d => ({ ...d, internalized: e.target.checked }))} />
+                  <input
+                    type="checkbox"
+                    checked={draft.internalized}
+                    onChange={(e) => setDraft(d => {
+                      const on = e.target.checked;
+                      if (on) return { ...d, internalized: true };
+                      // 噪声 ⊂ settled: 取消沉底必须连噪声一起解除, 否则 bridge 端 noise=true 会把 settled 顶回去
+                      return {
+                        ...d,
+                        internalized: false,
+                        noise: false,
+                        importance: d.noise ? (item.importance && item.importance > 1 ? item.importance : 5) : d.importance,
+                      };
+                    })}
+                  />
                   <span>◐ Settled</span>
                 </label>
                 <label className={`ob-modal-edit-flag ${draft.noise ? 'on tone-noise' : ''}`} title="软删除: 加速衰减(×0.05) + 重要度锁 1, 几天内自动归档; 取消可恢复">
@@ -514,6 +531,8 @@ function ItemModal({ item, allItems, onClose, onNavigate, onOpenItem, onUpdate }
                       return {
                         ...d,
                         noise,
+                        // 噪声 ⊂ settled: 标噪声时强制沉底; 取消噪声不动 settled(想一起解除请关上面的 Settled)
+                        internalized: noise ? true : d.internalized,
                         // 标噪声 = importance 锁 1; 取消则恢复到原值或 5
                         importance: noise ? 1 : (item.importance && item.importance > 1 ? item.importance : 5),
                       };
