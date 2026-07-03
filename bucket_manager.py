@@ -567,6 +567,11 @@ class BucketManager:
             record_bucket_safely(self.config, self._load_bucket(file_path))
         except Exception:
             logger.debug("Cooccurrence graph hook skipped after create", exc_info=True)
+        try:
+            from embedding_engine import queue_embedding_safely
+            queue_embedding_safely(self.config, self._load_bucket(file_path))
+        except Exception:
+            logger.debug("Embedding hook skipped after create", exc_info=True)
         return bucket_id
 
     # ---------------------------------------------------------
@@ -783,6 +788,11 @@ class BucketManager:
             record_bucket_safely(self.config, await self.get(bucket_id))
         except Exception:
             logger.debug("Cooccurrence graph hook skipped after update", exc_info=True)
+        try:
+            from embedding_engine import queue_embedding_safely
+            queue_embedding_safely(self.config, await self.get(bucket_id))
+        except Exception:
+            logger.debug("Embedding hook skipped after update", exc_info=True)
         return True
 
     # ---------------------------------------------------------
@@ -912,6 +922,11 @@ class BucketManager:
             remove_bucket_safely(self.config, bucket_id)
         except Exception:
             logger.debug("Cooccurrence graph hook skipped after purge", exc_info=True)
+        try:
+            from embedding_engine import remove_embedding_safely
+            remove_embedding_safely(self.config, bucket_id)
+        except Exception:
+            logger.debug("Embedding remove skipped after purge", exc_info=True)
         return True
 
     async def empty_trash(self) -> int:
@@ -940,6 +955,12 @@ class BucketManager:
                         self._write_tombstone(tombstone)
                     except Exception as e:
                         logger.warning(f"Tombstone write failed / 立碑失败: {tombstone['id']}: {e}")
+                if bucket:
+                    try:
+                        from embedding_engine import remove_embedding_safely
+                        remove_embedding_safely(self.config, bucket["id"])
+                    except Exception:
+                        logger.debug("Embedding remove skipped in empty_trash", exc_info=True)
         return count
 
     async def list_trash(self) -> list[dict]:

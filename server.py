@@ -56,7 +56,7 @@ from identity import identity_names
 from memory_edges import MemoryEdgeStore, RELATION_TYPES
 from reflection_engine import ReflectionEngine
 from cooccurrence_graph import get_graph
-from recall_engine import passes_evidence, recall_settings, select_recall_candidates
+from recall_engine import passes_evidence, recall_settings, recall_with_fallback, select_recall_candidates
 from utils import (
     bucket_text_for_embedding,
     count_tokens_approx,
@@ -1152,8 +1152,9 @@ async def _find_readonly_related_bucket(
 
     try:
         active_config = _active_config()
+        min_evidence = str(recall_settings(active_config).get("min_evidence", "medium"))
         all_buckets = await bucket_mgr.list_all(include_archive=False)
-        scored, debug = select_recall_candidates(
+        scored, debug = await recall_with_fallback(
             query=content,
             buckets=all_buckets,
             bucket_mgr=bucket_mgr,
@@ -1162,13 +1163,13 @@ async def _find_readonly_related_bucket(
             limit=8,
             exclude_ids=exclude_ids,
             include_archive=False,
+            gate_min_evidence=min_evidence,
         )
     except Exception as e:
         logger.warning(f"Related old memory exact lookup failed / 相关旧记忆精确查找失败: {e}")
         return None
 
     ranked = []
-    min_evidence = str(recall_settings(active_config).get("min_evidence", "medium"))
     for item in scored:
         # 自动挂关联是系统主动注入，弱证据宁可不挂（宁缺毋滥）
         if not passes_evidence(item, min_evidence):
@@ -1589,7 +1590,7 @@ async def seek(query: str, max_results: int = 5, max_chars_per_item: int = 2000)
     max_chars_per_item = _int_between(max_chars_per_item, 2000, 200, 10000)
     all_buckets = await bucket_mgr.list_all(include_archive=True)
     settings = recall_settings(_active_config())
-    scored, debug = select_recall_candidates(
+    scored, debug = await recall_with_fallback(
         query=query,
         buckets=all_buckets,
         bucket_mgr=bucket_mgr,
@@ -1881,7 +1882,7 @@ async def breath(
     try:
         all_buckets = await bucket_mgr.list_all(include_archive=True)
         active_config = _active_config()
-        scored_matches, debug = select_recall_candidates(
+        scored_matches, debug = await recall_with_fallback(
             query=query,
             buckets=all_buckets,
             bucket_mgr=bucket_mgr,
@@ -3430,11 +3431,13 @@ def _recall_settings() -> dict:
     return recall_settings(_active_config())
 
 
-async def _recall_candidates(query: str, exclude_ids: set, top_k: int) -> list[dict]:
-    """Exact recall candidates from keyword scoring plus the co-occurrence graph."""
+async def _recall_candidates(
+    query: str, exclude_ids: set, top_k: int, min_evidence: str | None = None
+) -> list[dict]:
+    """Exact recall candidates plus gated semantic fallback (recall_engine 二梯队)."""
     all_buckets = await bucket_mgr.list_all(include_archive=True)
     active_config = _active_config()
-    scored, debug = select_recall_candidates(
+    scored, debug = await recall_with_fallback(
         query=query,
         buckets=all_buckets,
         bucket_mgr=bucket_mgr,
@@ -3443,6 +3446,7 @@ async def _recall_candidates(query: str, exclude_ids: set, top_k: int) -> list[d
         limit=top_k,
         exclude_ids=exclude_ids,
         include_archive=False,
+        gate_min_evidence=min_evidence,
     )
     if not scored:
         logger.info(
@@ -3479,13 +3483,15 @@ async def api_recall(request):
     min_evidence = raw_min_evidence if raw_min_evidence in {"weak", "medium", "strong"} else str(settings.get("min_evidence", "medium"))
     max_chars = _int_between(params.get("max_chars"), 6000, 200, 50000)
     do_touch = str(params.get("touch", "1")) not in {"0", "false"}
+    # record=0 → 真 dry-run：不写命中统计（配合 touch=0 给模拟面板用）
+    do_record = str(params.get("record", "1")) not in {"0", "false"}
     exclude_ids = {
         s.strip() for s in str(params.get("exclude_ids") or "").split(",") if s.strip()
     }
 
     try:
         scored = await _recall_candidates(
-            query, exclude_ids, top_k=max(limit * 3, 10))
+            query, exclude_ids, top_k=max(limit * 3, 10), min_evidence=min_evidence)
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)
 
@@ -3568,7 +3574,8 @@ async def api_recall(request):
                 },
             })
 
-    bucket_mgr.record_search_hits(query, hit_buckets + related_buckets, limit=len(hit_buckets) + len(related_buckets) or limit)
+    if do_record:
+        bucket_mgr.record_search_hits(query, hit_buckets + related_buckets, limit=len(hit_buckets) + len(related_buckets) or limit)
     return JSONResponse({"query": query, "matches": matches, "related": related})
 
 

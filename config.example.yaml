@@ -115,6 +115,24 @@ decay:
 #                                   # 单节点算"够稀有"的原始 IDF 权重线（1+ln(总桶/df)）
 #   corroborate_keyword_score: 0.45 # Keyword score that corroborates a single-node hit
 #                                   # 能给单节点命中作证的关键词分（约=命中名字/标签）
+#   semantic:                       # --- Second-tier semantic fallback / 二梯队语义兜底 ---
+#     enabled: false                # 出厂关闭；一梯队交白卷才出场，结果标 source: semantic
+#     min_cosine: 0.55              # Cosine floor / 余弦下限（bge-m3 短 query 分布偏低：
+#                                   # 实测正例≈0.57、负例上缘≈0.52，馆变大后用负例复核）
+#     top_k: 3
+#     corroborate_ratio: 40         # Literal corroboration floor (rapidfuzz partial_ratio)
+#                                   # 字面佐证下限；分高但字面零交集=纯语义漂移，只进 debug 不注入
+
+# --- Embedding / 向量化引擎（只服务二梯队兜底）---
+# Any OpenAI-compatible endpoint. Key/base_url fall back to the tagging section:
+# with SiliconFlow already configured you only need enabled: true.
+# 任意 OpenAI 兼容端点；key/base_url 缺省回落 tagging 段——已配硅基流动的话，
+# 打开 enabled 即可（BAAI/bge-m3 在硅基流动免费）。
+# embedding:
+#   enabled: false
+#   model: "BAAI/bge-m3"
+#   # api_key: ""                  # empty = tagging.api_key / 留空复用打标 key
+#   # base_url: ""                 # empty = tagging.base_url
 
 # --- Gateway / 网关代理配置 ---
 # Exposes OpenAI/Anthropic-compatible endpoints and forwards requests upstream.
