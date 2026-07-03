@@ -3539,6 +3539,10 @@ async def api_recall(request):
             "importance_score": item["importance_score"],
             "freshness_score": item["freshness_score"],
             "evidence": item.get("evidence", ""),
+            # 二梯队身份要透明：批改台/hook 得知道这条是语义兜底捞的
+            "source": item.get("source", "exact"),
+            "semantic_score": item.get("semantic_score"),
+            "corroborate_ratio": item.get("corroborate_ratio"),
             "created": meta.get("created", ""),
             "content": content,
         })
